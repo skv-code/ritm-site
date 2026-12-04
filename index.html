@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#6888c9">
+<meta name="description" content="Ритм — планируйте задачи, записывайте расходы и следите за прогрессом.">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./img/pwa-icon.svg">
+<link rel="apple-touch-icon" href="./img/pwa-icon-192.png">
+<title>Ритм</title>
+<style>
+  :root {
+    --bg: #f5f7fc;
+    --panel: #ffffff;
+    --line: #e8ebf3;
+    --text: #30384d;
+    --muted: #7d879c;
+    --accent: #6888c9;
+    --accent-soft: #eaf0fc;
+    --accent-dark: #526faa;
+    --green: #dff3e6;
+    --green-text: #2f7a4d;
+    --yellow: #fdf1d4;
+    --yellow-text: #94681a;
+    --red: #fbe3e3;
+    --red-text: #a54545;
+    --radius: 18px;
+    --shadow: 0 6px 22px rgba(73, 91, 137, 0.07);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; max-width: 100%; overflow-x: clip; }
+  body {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  .app { display: flex; min-height: 100vh; position: relative; isolation: isolate; max-width: 100%; overflow-x: clip; }
+  .app::before {
+    content: ""; position: fixed; z-index: -1; inset: 0; pointer-events: none;
+    background-image: linear-gradient(rgba(248, 250, 255, .32), rgba(248, 250, 255, .32)), var(--wallpaper-image, none);
+    background-size: cover; background-position: center;
+  }
+
+  /* Боковая панель */
+  .sidebar {
+    width: 230px;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, .8);
+    -webkit-backdrop-filter: blur(7px) saturate(1.05);
+    backdrop-filter: blur(7px) saturate(1.05);
+    border-right: 1px solid rgba(220, 226, 237, .78);
+    padding: 24px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .logo-btn {
+    background: none; border: none; cursor: pointer; padding: 0;
+    align-self: center; border-radius: 50%;
+    transition: transform .2s ease;
+  }
+  .logo-btn:hover { transform: translateY(-2px); }
+  .logo-btn svg { width: 110px; height: 110px; display: block; }
+  .nav { display: flex; flex-direction: column; gap: 6px; }
+  .nav button {
+    display: flex; align-items: center; gap: 12px;
+    background: none; border: none; cursor: pointer;
+    padding: 11px 14px; border-radius: 12px;
+    color: var(--muted); text-align: left; font-weight: 500;
+    transition: background .15s, color .15s;
+  }
+  .nav button:hover { background: var(--bg); color: var(--text); }
+  .nav button.active { background: var(--accent-soft); color: var(--accent-dark); }
+  .nav svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Основная часть и настраиваемый фон */
+  .main {
+    flex: 1; padding: 28px 32px 40px; min-width: 0;
+    position: relative; isolation: isolate;
+  }
+  .main::before {
+    content: ""; position: absolute; z-index: -1; inset: 0;
+    background-image: linear-gradient(rgba(248, 250, 255, .26), rgba(248, 250, 255, .26)), var(--wallpaper-image, none);
+    background-size: cover; background-position: center; background-attachment: fixed;
+    filter: blur(var(--wallpaper-blur, 0px)) contrast(var(--wallpaper-contrast, 1));
+    transform: scale(1.025); transition: filter .2s ease;
+  }
+  .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 22px; flex-wrap: wrap; gap: 6px; }
+  .top h1 { margin: 0; font-size: 26px; }
+  .top .date { color: var(--muted); }
+  .intro { margin: 4px 0 0; color: var(--muted); }
+  .card {
+    background: rgba(255, 255, 255, .88);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    border: 1px solid var(--line);
+    padding: 20px;
+  }
+  .card h2 { margin: 0 0 14px; font-size: 18px; }
+
+  /* Сводка */
+  .summary { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 16px; margin-bottom: 22px; }
+  .stat { transition: transform .18s ease, box-shadow .18s ease; }
+  .stat:hover { transform: translateY(-2px); box-shadow: 0 9px 24px rgba(73, 91, 137, 0.1); }
+  .summary .stat:first-child { background: linear-gradient(145deg, #fff 58%, #fff5ef); }
+  .summary .stat:nth-child(2) { background: linear-gradient(145deg, #fff 58%, #f0faf5); }
+  .summary .chart-card { background: linear-gradient(145deg, #fff 65%, #f1f5ff); }
+  .stat .label { color: var(--muted); font-size: 13px; }
+  .stat .value { font-size: 30px; font-weight: 700; margin: 6px 0 10px; }
+  .progress { height: 8px; background: var(--accent-soft); border-radius: 99px; overflow: hidden; }
+  .progress i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .3s; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .chart-wrap svg { width: 100%; height: 90px; display: block; margin-top: 8px; }
+  .chart-wrap .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+  /* Два блока */
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+  .panels.single { grid-template-columns: 1fr; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; }
+  .panel-head h2 { margin: 0; }
+
+  .btn {
+    border: none; cursor: pointer; border-radius: 10px;
+    padding: 9px 16px; font-weight: 600;
+    background: var(--accent); color: #fff; transition: background .15s;
+  }
+  .btn:hover { background: var(--accent-dark); }
+  .btn.ghost { background: var(--accent-soft); color: var(--accent-dark); }
+  .btn.ghost:hover { background: #d3e2f8; }
+  .btn.danger { background: var(--red); color: var(--red-text); }
+  .btn.danger:hover { background: #f6d2d2; }
+  .btn.small { padding: 6px 11px; font-size: 13px; }
+
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tabs button {
+    border: none; cursor: pointer; background: var(--bg); color: var(--muted);
+    padding: 7px 12px; border-radius: 99px; font-size: 13px; font-weight: 500;
+  }
+  .tabs button.active { background: var(--accent); color: #fff; }
+
+  .list { display: flex; flex-direction: column; gap: 10px; }
+  .item {
+    border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+    display: flex; flex-direction: column; gap: 8px; background: #fbfcfe;
+  }
+  .item-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .item-title { font-weight: 600; word-break: break-word; }
+  .item.done .item-title { text-decoration: line-through; color: var(--muted); }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 13px; }
+  .actions { display: flex; gap: 6px; }
+  .badge { padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .p-high { background: var(--red); color: var(--red-text); }
+  .p-medium { background: var(--yellow); color: var(--yellow-text); }
+  .p-low { background: var(--green); color: var(--green-text); }
+  .s-work { background: var(--accent-soft); color: var(--accent-dark); }
+  .s-done { background: var(--green); color: var(--green-text); }
+  .amount { font-weight: 700; white-space: nowrap; }
+  .cat { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .c-food { background: #f4b9a6; }
+  .c-transport { background: #9cc3ee; }
+  .c-fun { background: #cbb5ee; }
+  .c-other { background: #b5d9c4; }
+  .empty { color: var(--muted); text-align: center; padding: 22px 8px; border: 1px dashed var(--line); border-radius: 14px; }
+
+  /* Статистика */
+  .bar-row { display: grid; grid-template-columns: 130px 1fr 110px; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .bar { height: 12px; background: var(--bg); border-radius: 99px; overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 99px; }
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start;
+    padding: 0; min-height: 0;
+  }
+  .stats-grid .card { background: rgba(255, 255, 255, .88); }
+  .num-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .num-row:last-child { border-bottom: none; }
+
+  /* Настройки */
+  .setting { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .setting:last-child { border-bottom: none; }
+  .setting p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .wallpaper-section { padding: 14px 0 20px; border-bottom: 1px solid var(--line); }
+  .wallpaper-section > p { margin: 4px 0 14px; color: var(--muted); font-size: 13px; }
+  .wallpaper-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+  .wallpaper-choice {
+    padding: 6px; border: 1px solid var(--line); border-radius: 14px;
+    background: rgba(255,255,255,.72); cursor: pointer; text-align: left;
+    transition: border-color .15s, box-shadow .15s, transform .15s;
+  }
+  .wallpaper-choice:hover { transform: translateY(-2px); }
+  .wallpaper-choice.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(104,136,201,.18); }
+  .wallpaper-thumb { height: 72px; display: block; border-radius: 9px; background-position: center; background-size: cover; }
+  .wallpaper-label { display: block; padding: 7px 4px 3px; font-size: 12px; font-weight: 600; }
+  .wallpaper-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-top: 16px; }
+  .range-control { display: flex; flex-direction: column; gap: 7px; color: var(--muted); font-size: 13px; }
+  .range-control span { display: flex; justify-content: space-between; gap: 8px; }
+  .range-control output { color: var(--accent-dark); font-weight: 600; }
+  .range-control input[type=range] { width: 100%; accent-color: var(--accent); }
+  .wallpaper-upload { display: inline-flex; align-items: center; margin-top: 10px; }
+  .wallpaper-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+  .wallpaper-status { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+
+  /* Формы */
+  dialog { border: none; border-radius: var(--radius); padding: 24px; width: min(420px, 92vw); box-shadow: 0 12px 40px rgba(40, 60, 100, 0.25); color: var(--text); }
+  dialog::backdrop { background: rgba(39, 50, 74, 0.35); }
+  dialog h3 { margin: 0 0 16px; }
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+  .field label { font-size: 13px; color: var(--muted); }
+  .field input, .field select {
+    padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; width: 100%;
+  }
+  .field input:focus, .field select:focus, .btn:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .form-message { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--yellow); color: var(--yellow-text); font-size: 14px; }
+  .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  select.inline { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+
+  [hidden] { display: none !important; }
+
+  @media (max-width: 1100px) {
+    .panels { grid-template-columns: minmax(0, 1fr); }
+    .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .chart-card { grid-column: 1 / -1; }
+    .stats-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 720px) {
+    .app { flex-direction: column; width: 100%; max-width: 100%; }
+    .sidebar { width: 100%; min-width: 0; height: auto; position: static; flex-direction: row; align-items: center; padding: 12px; gap: 10px; border-right: none; border-bottom: 1px solid var(--line); }
+    .logo-btn { flex: 0 0 auto; min-width: 56px; min-height: 56px; }
+    .logo-btn svg { width: 56px; height: 56px; }
+    .nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: 100%; min-width: 0; flex: 1 1 0%; }
+    .nav button { width: 100%; min-width: 0; min-height: 44px; justify-content: center; padding: 8px; }
+    .nav button span { display: none; }
+    .main { flex: 1 1 auto; width: 100%; max-width: 100%; min-width: 0; padding: 18px 14px 30px; overflow-x: clip; }
+    .main > *, .main .card, .main .summary, .main .panels, .main .stats-grid, .main .account-panel { box-sizing: border-box; width: 100%; max-width: 100%; }
+    .main > *, .account-panel, .account-panel > *, .account-panel form, .account-panel input { min-width: 0; max-width: 100%; }
+    .account-panel { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 8px; }
+    .account-panel form { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
+    .account-panel input { width: 100%; }
+    .account-panel .btn { width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    .account-status, .top > *, .top h1, .intro { min-width: 0; overflow-wrap: anywhere; }
+    .summary, .stats-grid { grid-template-columns: minmax(0, 1fr); }
+    .summary > *, .panels > *, .stats-grid > *, .card, .panel-head, .panel-head > *, .tabs, .list, .item, .item-row, .meta, .actions { min-width: 0; max-width: 100%; }
+    .summary .stat, .summary .chart-card, .panels, .panels.single, .stats-grid { width: 100%; }
+    .summary .chart-card { grid-column: auto; }
+    .tabs button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    .bar-row { min-width: 0; }
+    .bar-row .amount { text-align: right; }
+    .wallpaper-controls { grid-template-columns: minmax(0, 1fr); }
+    .wallpaper-options { grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); }
+    .bar-row { grid-template-columns: minmax(0, 90px) minmax(0, 1fr) minmax(0, 80px); }
+    .stats-grid .bar-row { grid-template-columns: minmax(0, 75px) minmax(0, 1fr) minmax(0, 68px); }
+    .bar-row > *, .cat { min-width: 0; }
+    .cat > span:last-child { overflow-wrap: anywhere; }
+    .item-row { flex-wrap: wrap; }
+    .item-row > *, .meta > span { min-width: 0; overflow-wrap: anywhere; }
+    .item-title { flex: 1 1 auto; }
+    .actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+    .stat .value { max-width: 100%; overflow-wrap: anywhere; }
+    .amount { white-space: normal; overflow-wrap: anywhere; }
+    button, .btn, .tabs button, .wallpaper-choice, .wallpaper-upload, select.inline { min-height: 44px; }
+    .tabs button { padding: 8px 12px; }
+    .field input, .field select { min-height: 44px; }
+    .range-control input[type=range] { min-height: 44px; touch-action: pan-x; }
+    .wallpaper-upload { justify-content: center; padding: 9px 16px; }
+    .panel-head { flex-wrap: wrap; }
+    .panel-head .btn { max-width: 100%; white-space: normal; }
+    .card h2 { overflow-wrap: anywhere; }
+    .setting > div { min-width: 0; overflow-wrap: anywhere; }
+    .setting .btn, .setting select { max-width: 100%; }
+    .range-control > span { flex-wrap: wrap; }
+    .range-control > span > span { min-width: 0; overflow-wrap: anywhere; }
+    dialog { width: calc(100vw - 24px); max-width: 420px; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+    .form-actions { flex-wrap: wrap; }
+  }
+  .account-panel { display:flex; gap:10px; align-items:center; justify-content:flex-end; flex-wrap:wrap; margin-bottom:16px; }
+  .account-panel form { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .account-panel input { width:min(220px, 42vw); min-height:40px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  .account-status { color:var(--muted); font-size:13px; margin:0; }
+  .account-panel[hidden] { display:none; }
+  @media (max-width: 720px) {
+    .app, .sidebar, .main { overflow-x: clip; }
+    .main::before { transform: none; }
+  }
+  @media (max-width: 400px) {
+    .sidebar { align-items: center; padding: 10px; gap: 8px; }
+    .logo-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+    .logo-btn svg { width: 44px; height: 44px; }
+    .nav { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+    .nav button { justify-content: center; padding: 6px 2px; }
+    .main { padding-right: 10px; padding-left: 10px; }
+    .card { padding: 16px 12px; }
+    .panel-head .btn { width: 100%; }
+    .bar-row, .stats-grid .bar-row { grid-template-columns: minmax(0, 65px) minmax(0, 1fr) minmax(0, 60px); gap: 5px; font-size: 11px; }
+    .bar-row .cat { gap: 4px; }
+    .bar-row .amount { font-size: 11px; }
+    .form-actions > button { flex: 1 1 120px; }
+    .account-panel input { font-size: 16px; }
+    dialog { width: calc(100% - 16px); max-width: 420px; padding: 20px 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <button class="logo-btn" id="logoBtn" title="Ритм — на главную" aria-label="Ритм — на главную">
+      <svg viewBox="0 0 120 120" role="img" aria-label="Логотип Ритм">
+        <circle cx="60" cy="60" r="55" fill="#f5f6f8" stroke="#e5e8ee" stroke-width="1.5"/>
+        <text x="37" y="70" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="#414650">R</text>
+        <path d="M49 60 H53 L57 51 L63 69 L67 60 H71" fill="none" stroke="#77a9dc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="1 4"/>
+        <text x="83" y="70" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="500" fill="#414650">M</text>
+      </svg>
+    </button>
+    <nav class="nav" id="nav">
+      <button data-view="tasks">
+        <svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>
+        <span>Задачи</span>
+      </button>
+      <button data-view="expenses">
+        <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M7 15h3"/></svg>
+        <span>Расходы</span>
+      </button>
+      <button data-view="stats">
+        <svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>
+        <span>Статистика</span>
+      </button>
+      <button data-view="settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+        <span>Настройки</span>
+      </button>
+    </nav>
+  </aside>
+
+  <main class="main" id="mainContent">
+    <section class="account-panel" id="accountPanel" aria-label="Аккаунт">
+      <p class="account-status" id="accountStatus" role="status" aria-live="polite">Демо-режим: данные сохраняются только в этом браузере.</p>
+      <form id="signInForm">
+        <input id="accountEmail" type="email" autocomplete="email" placeholder="Email" aria-label="Email" required>
+        <input id="accountPassword" type="password" autocomplete="current-password" placeholder="Пароль (не менее 6 символов)" aria-label="Пароль" minlength="6" required>
+        <button class="btn" id="signInBtn" type="submit">Войти</button>
+      </form>
+      <button class="btn ghost" id="signUpBtn" type="button">Создать аккаунт</button>
+      <button class="btn ghost" id="signOutBtn" type="button" hidden>Выйти</button>
+      <button class="btn ghost" id="linkTelegramBtn" type="button" hidden>Подключить Telegram</button>
+    </section>
+    <div class="top">
+      <div>
+        <h1 id="pageTitle">Главная</h1>
+        <p class="intro" data-views="home">Планируйте задачи, записывайте расходы и следите за прогрессом.</p>
+      </div>
+      <div class="date" id="todayLabel"></div>
+    </div>
+    <!-- Сводка -->
+    <section class="summary" data-views="home tasks expenses">
+      <div class="card stat">
+        <div class="label">Расходы за месяц</div>
+        <div class="value" id="sumExpenses">0</div>
+        <div class="hint" id="sumExpensesHint"></div>
+      </div>
+      <div class="card stat">
+        <div class="label">Выполнено задач</div>
+        <div class="value" id="sumPercent">0%</div>
+        <div class="progress"><i id="sumProgress" style="width:0%"></i></div>
+        <div class="hint" id="sumTasksHint" style="margin-top:8px"></div>
+      </div>
+      <div class="card chart-card chart-wrap">
+        <div class="label hint">Динамика расходов за месяц</div>
+        <svg id="chart" viewBox="0 0 300 90" preserveAspectRatio="none" aria-label="График расходов"></svg>
+        <div class="axis"><span id="axisStart"></span><span id="axisEnd"></span></div>
+      </div>
+    </section>
+
+    <!-- Блоки Задачи и Расходы -->
+    <div class="panels" id="panels">
+      <section class="card" id="tasksPanel" data-views="home tasks">
+        <div class="panel-head">
+          <h2>Задачи</h2>
+          <button class="btn" id="addTaskBtn">+ Добавить задачу</button>
+        </div>
+        <div class="tabs" id="taskTabs">
+          <button data-tab="today" class="active">Сегодняшние задачи</button>
+          <button data-tab="tomorrow">Задачи на завтра</button>
+          <button data-tab="week">Задачи на неделю</button>
+          <button data-tab="month">Месяц</button>
+          <button data-tab="year">Год</button>
+        </div>
+        <div class="list" id="taskList"></div>
+      </section>
+
+      <section class="card" id="expensesPanel" data-views="home expenses">
+        <div class="panel-head">
+          <h2>Расходы</h2>
+          <button class="btn" id="addExpenseBtn">+ Добавить расход</button>
+        </div>
+        <div class="list" id="expenseList"></div>
+      </section>
+    </div>
+
+    <!-- Статистика -->
+    <section data-views="stats" class="stats-grid">
+      <div class="card">
+        <h2>Расходы по категориям (месяц)</h2>
+        <div id="catStats"></div>
+      </div>
+      <div class="card">
+        <h2>Задачи</h2>
+        <div id="taskStats"></div>
+      </div>
+    </section>
+
+    <!-- Настройки -->
+    <section class="card" data-views="settings">
+      <h2>Настройки</h2>
+      <div class="wallpaper-section">
+        <strong>Фон основной страницы</strong>
+        <p>Выбери обои и настрой их под себя. Боковая панель останется светлой.</p>
+        <div class="wallpaper-options" id="wallpaperOptions">
+          <button type="button" class="wallpaper-choice" data-wallpaper="beach" aria-pressed="false"><span class="wallpaper-thumb" style="background-image:url('img/1-more.jpg')"></span><span class="wallpaper-label">Море и пляж</span></button>
+          <button type="button" class="wallpaper-choice" data-wallpaper="architecture" aria-pressed="false"><span class="wallpaper-thumb" style="background-image:url('img/2-arhitec.jpg')"></span><span class="wallpaper-label">Архитектура</span></button>
+          <button type="button" class="wallpaper-choice" data-wallpaper="desk" aria-pressed="false"><span class="wallpaper-thumb" style="background-image:url('img/wallpaper-desk.svg')"></span><span class="wallpaper-label">Рабочий стол</span></button>
+          <button type="button" class="wallpaper-choice" data-wallpaper="sky" aria-pressed="false"><span class="wallpaper-thumb" style="background-image:url('img/4-nebo.jpg')"></span><span class="wallpaper-label">Небо и облака</span></button>
+          <button type="button" class="wallpaper-choice" data-wallpaper="charts" aria-pressed="false"><span class="wallpaper-thumb" style="background-image:url('img/fon-small.jpg')"></span><span class="wallpaper-label">Графики</span></button>
+          <button type="button" class="wallpaper-choice" id="customWallpaperChoice" data-wallpaper="custom" aria-pressed="false" hidden><span class="wallpaper-thumb"></span><span class="wallpaper-label">Моё фото</span></button>
+        </div>
+        <label class="wallpaper-upload btn ghost" for="wallpaperFile">Выбрать изображение</label>
+        <input id="wallpaperFile" type="file" accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif" aria-label="Загрузить свой фон">
+        <p class="wallpaper-status" id="wallpaperStatus" aria-live="polite">Можно загрузить JPG, PNG, WebP или GIF (до 5 МБ).</p>
+        <div class="wallpaper-controls">
+          <label class="range-control" for="wallpaperBlur"><span><span>Чёткость / матовое стекло</span><output id="wallpaperBlurValue">Без размытия</output></span><input id="wallpaperBlur" type="range" min="0" max="16" step="1" value="0"></label>
+          <label class="range-control" for="wallpaperContrast"><span><span>Цветовой контраст</span><output id="wallpaperContrastValue">100%</output></span><input id="wallpaperContrast" type="range" min="50" max="150" step="5" value="100"></label>
+        </div>
+      </div>
+      <div class="setting">
+        <div><strong>Валюта</strong><p>Символ, который показывается рядом с суммами</p></div>
+        <select class="inline" id="currencySelect">
+          <option value="₽">₽ — рубль</option>
+          <option value="$">$ — доллар</option>
+          <option value="€">€ — евро</option>
+          <option value="₸">₸ — тенге</option>
+          <option value="Br">Br — белорусский рубль</option>
+          <option value="₴">₴ — гривна</option>
+        </select>
+      </div>
+      <div class="setting">
+        <div><strong>Очистить данные</strong><p>Удалит все задачи и расходы из этого браузера</p></div>
+        <button class="btn danger" id="clearBtn">Удалить всё</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Окно: новая задача -->
+<dialog id="taskDialog">
+  <form id="taskForm" novalidate>
+    <h3>Новая задача</h3>
+    <p class="form-message" id="taskFormMessage" role="status" aria-live="polite" hidden></p>
+    <div class="field"><label for="taskName">Название</label><input id="taskName" required maxlength="120" autocomplete="off"></div>
+    <div class="field"><label for="taskDate">Дата</label><input id="taskDate" type="date" required></div>
+    <div class="field">
+      <label for="taskPriority">Приоритет</label>
+      <select id="taskPriority">
+        <option value="high">Высокий</option>
+        <option value="medium" selected>Средний</option>
+        <option value="low">Низкий</option>
+      </select>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn ghost" data-close>Отмена</button>
+      <button type="submit" class="btn">Добавить</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Окно: новый расход -->
+<dialog id="expenseDialog">
+  <form id="expenseForm" novalidate>
+    <h3>Новый расход</h3>
+    <p class="form-message" id="expenseFormMessage" role="status" aria-live="polite" hidden></p>
+    <div class="field">
+      <label for="expCategory">Категория</label>
+      <select id="expCategory">
+        <option value="food">Еда</option>
+        <option value="transport">Транспорт</option>
+        <option value="fun">Развлечения</option>
+        <option value="other">Прочее</option>
+      </select>
+    </div>
+    <div class="field"><label for="expAmount">Сумма</label><input id="expAmount" type="text" inputmode="decimal" maxlength="16" autocomplete="off" required></div>
+    <div class="field"><label for="expDate">Дата</label><input id="expDate" type="date" required></div>
+    <div class="field"><label for="expComment">Комментарий</label><input id="expComment" maxlength="120" autocomplete="off"></div>
+    <div class="form-actions">
+      <button type="button" class="btn ghost" data-close>Отмена</button>
+      <button type="submit" class="btn">Добавить</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'ritm-data-v1';
+  // Заполните адрес проекта и публичный anon key из Supabase перед публикацией.
+  var SUPABASE_URL = '';
+  var SUPABASE_ANON_KEY = '';
+  var supabase = window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+  var cloudReady = false;
+  var cloudSaveTimer = null;
+  var MONTHS = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  var PRIORITY = { high: 'Высокий', medium: 'Средний', low: 'Низкий' };
+  var PRIORITY_ORDER = { high: 0, medium: 1, low: 2 };
+  var CATEGORY = {
+    food: { name: 'Еда', cls: 'c-food', color: '#f4b9a6' },
+    transport: { name: 'Транспорт', cls: 'c-transport', color: '#9cc3ee' },
+    fun: { name: 'Развлечения', cls: 'c-fun', color: '#cbb5ee' },
+    other: { name: 'Прочее', cls: 'c-other', color: '#b5d9c4' }
+  };
+  var TITLES = { home: 'Главная', tasks: 'Задачи', expenses: 'Расходы', stats: 'Статистика', settings: 'Настройки' };
+
+  var state = load();
+  var currentTab = 'today';
+
+  /* ---------- Хранилище ---------- */
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        var data = JSON.parse(raw);
+        var tasks = Array.isArray(data.tasks) ? data.tasks.filter(function (task) { return task.demo !== true; }) : [];
+        var expenses = Array.isArray(data.expenses) ? data.expenses.filter(function (expense) { return expense.demo !== true; }) : [];
+        return {
+          tasks: tasks,
+          expenses: expenses,
+          currency: typeof data.currency === 'string' ? data.currency : '₽',
+          demo: false
+        };
+      }
+    } catch (e) { /* повреждённые данные — начинаем заново */ }
+    return { tasks: [], expenses: [], currency: '₽', demo: false };
+  }
+  function saveLocal() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* хранилище недоступно */ }
+  }
+  function save() {
+    saveLocal();
+    if (!cloudReady || !supabase) return;
+    clearTimeout(cloudSaveTimer);
+    cloudSaveTimer = setTimeout(function () {
+      cloudSaveTimer = null;
+      syncCloudData();
+    }, 250);
+  }
+  function cloudError(error) {
+    console.error('Ошибка синхронизации с Supabase:', error);
+    $('accountStatus').textContent = 'Не удалось синхронизировать данные. Проверьте подключение.';
+  }
+  function syncCloudData() {
+    if (!cloudReady || !supabase) return;
+    var userId = supabase.auth.getUser().then(function (result) {
+      if (result.error || !result.data.user) return;
+      var owner = result.data.user.id;
+      var tasks = state.tasks.filter(function (task) { return !task.demo; }).map(function (task) {
+        return { id: task.id, user_id: owner, name: task.name, date: task.date, due_at: task.dueAt || null, reminder_sent: !!task.reminderSent, priority: task.priority, done: !!task.done };
+      });
+      var expenses = state.expenses.filter(function (expense) { return !expense.demo; }).map(function (expense) {
+        return { id: expense.id, user_id: owner, category: expense.category, amount: expense.amount, date: expense.date, comment: expense.comment || '' };
+      });
+      return Promise.all([
+        tasks.length ? supabase.from('tasks').upsert(tasks) : Promise.resolve({ error: null }),
+        expenses.length ? supabase.from('expenses').upsert(expenses) : Promise.resolve({ error: null }),
+        supabase.from('profiles').upsert({ id: owner, currency: state.currency })
+      ]).then(function (results) {
+        var failed = results.find(function (result) { return result.error; });
+        if (failed) cloudError(failed.error);
+      });
+    }).catch(cloudError);
+    return userId;
+  }
+  function loadCloudData() {
+    if (!supabase) return Promise.resolve(false);
+    if (loadCloudData.pending) return loadCloudData.pending;
+    loadCloudData.pending = supabase.auth.getUser().then(function (auth) {
+      if (auth.error || !auth.data.user) return false;
+      var owner = auth.data.user.id;
+      return Promise.all([
+        supabase.from('tasks').select('*').eq('user_id', owner),
+        supabase.from('expenses').select('*').eq('user_id', owner),
+        supabase.from('profiles').select('currency').eq('id', owner).maybeSingle()
+      ]).then(function (results) {
+        var failed = results.find(function (result) { return result.error; });
+        if (failed) throw failed.error;
+        state.tasks = results[0].data.map(function (row) {
+          return { id: row.id, name: row.name, date: row.date, dueAt: row.due_at || null, reminderSent: !!row.reminder_sent, priority: row.priority, done: row.done, demo: false };
+        });
+        state.expenses = results[1].data.map(function (row) {
+          return { id: row.id, category: row.category, amount: Number(row.amount), date: row.date, comment: row.comment || '', demo: false };
+        });
+        if (results[2].data && results[2].data.currency) state.currency = results[2].data.currency;
+        cloudReady = true;
+        save();
+        $('currencySelect').value = state.currency;
+        renderAll();
+        return true;
+      });
+    }).catch(function (error) { cloudError(error); return false; }).then(function (result) {
+      loadCloudData.pending = null;
+      return result;
+    });
+    return loadCloudData.pending;
+  }
+  function updateAccountPanel(session) {
+    $('signInForm').hidden = !supabase || !!session;
+    $('signUpBtn').hidden = !supabase || !!session;
+    $('signOutBtn').hidden = !session;
+    $('linkTelegramBtn').hidden = !session;
+    $('accountStatus').textContent = session
+      ? 'Вход выполнен: ' + session.user.email + '. Данные синхронизируются.'
+      : (supabase ? 'Войдите или создайте аккаунт для синхронизации.' : 'Демо-режим: настройте Supabase для облачной синхронизации.');
+  }
+  function setupCloudAuth() {
+    if (!supabase) { updateAccountPanel(null); return; }
+    supabase.auth.getSession().then(function (result) {
+      var session = result.data.session;
+      updateAccountPanel(session);
+      if (session) setTimeout(loadCloudData, 0);
+    });
+    supabase.auth.onAuthStateChange(function (event, session) {
+      cloudReady = false;
+      updateAccountPanel(session);
+      if (session) {
+        state = { tasks: [], expenses: [], currency: '₽', demo: false };
+        renderAll();
+        setTimeout(loadCloudData, 0);
+      }
+      else {
+        state = { tasks: [], expenses: [], currency: '₽', demo: false };
+        saveLocal();
+        renderAll();
+      }
+    });
+    $('signInForm').addEventListener('submit', function (event) {
+      event.preventDefault();
+      var email = $('accountEmail').value.trim();
+      var password = $('accountPassword').value;
+      supabase.auth.signInWithPassword({ email: email, password: password }).then(function (result) {
+        if (result.error) $('accountStatus').textContent = result.error.message;
+      });
+    });
+    $('signUpBtn').addEventListener('click', function () {
+      var email = $('accountEmail').value.trim();
+      var password = $('accountPassword').value;
+      if (!email || password.length < 6) { $('accountStatus').textContent = 'Введите email и пароль не короче 6 символов.'; return; }
+      supabase.auth.signUp({ email: email, password: password }).then(function (result) {
+        $('accountStatus').textContent = result.error ? result.error.message : 'Проверьте email для подтверждения аккаунта.';
+      });
+    });
+    $('signOutBtn').addEventListener('click', function () { supabase.auth.signOut(); });
+    window.addEventListener('focus', function () {
+      supabase.auth.getSession().then(function (result) {
+        if (result.data.session && !cloudSaveTimer) loadCloudData();
+      });
+    });
+    window.setInterval(function () {
+      if (document.visibilityState !== 'visible' || cloudSaveTimer) return;
+      supabase.auth.getSession().then(function (result) {
+        if (result.data.session) loadCloudData();
+      });
+    }, 15000);
+    $('linkTelegramBtn').addEventListener('click', function () {
+      supabase.auth.getUser().then(function (result) {
+        if (result.error || !result.data.user) return;
+        supabase.from('telegram_link_codes').delete().eq('user_id', result.data.user.id).then(function () {});
+        var bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        var code = Array.from(bytes).map(function (value) { return value.toString(16).padStart(2, '0'); }).join('').toUpperCase();
+        var expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+        supabase.from('telegram_link_codes').insert({ code: code, user_id: result.data.user.id, expires_at: expires }).then(function (insertResult) {
+          $('accountStatus').textContent = insertResult.error ? 'Не удалось создать код привязки.' : 'Отправьте боту команду /link ' + code + ' в течение 10 минут.';
+        });
+      });
+    });
+  }
+
+  var WALLPAPER_KEY = 'ritm-wallpaper-v1';
+  var WALLPAPERS = {
+    beach: 'img/1-more.jpg',
+    architecture: 'img/2-arhitec.jpg',
+    desk: 'img/wallpaper-desk.svg',
+    sky: 'img/4-nebo.jpg',
+    charts: 'img/fon.jpg'
+  };
+  function loadWallpaperSettings() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(WALLPAPER_KEY) || '{}');
+      return {
+        image: WALLPAPERS[saved.image] || (saved.image === 'custom' && typeof saved.custom === 'string' && saved.custom ? 'custom' : 'beach'),
+        custom: typeof saved.custom === 'string' ? saved.custom : '',
+        blur: Math.max(0, Math.min(16, Number(saved.blur) || 0)),
+        contrast: Math.max(50, Math.min(150, Number(saved.contrast) || 100))
+      };
+    } catch (e) { return { image: 'beach', custom: '', blur: 0, contrast: 100 }; }
+  }
+  var wallpaperSettings = loadWallpaperSettings();
+  function saveWallpaperSettings() {
+    try { localStorage.setItem(WALLPAPER_KEY, JSON.stringify(wallpaperSettings)); }
+    catch (e) { $('wallpaperStatus').textContent = 'Не удалось сохранить фон. Попробуйте изображение поменьше.'; }
+  }
+  function applyWallpaper() {
+    var source = wallpaperSettings.image === 'custom' ? wallpaperSettings.custom : WALLPAPERS[wallpaperSettings.image];
+    if (source) {
+      var wallpaperImage = 'url("' + source + '")';
+      document.querySelector('.app').style.setProperty('--wallpaper-image', wallpaperImage);
+      $('mainContent').style.setProperty('--wallpaper-image', wallpaperImage);
+    }
+    $('mainContent').style.setProperty('--wallpaper-blur', wallpaperSettings.blur + 'px');
+    $('mainContent').style.setProperty('--wallpaper-contrast', wallpaperSettings.contrast / 100);
+    var customChoice = $('customWallpaperChoice');
+    customChoice.hidden = !wallpaperSettings.custom;
+    if (wallpaperSettings.custom) customChoice.querySelector('.wallpaper-thumb').style.backgroundImage = 'url("' + wallpaperSettings.custom + '")';
+    var choices = document.querySelectorAll('.wallpaper-choice');
+    for (var i = 0; i < choices.length; i++) {
+      var active = choices[i].dataset.wallpaper === wallpaperSettings.image;
+      choices[i].classList.toggle('active', active);
+      choices[i].setAttribute('aria-pressed', String(active));
+    }
+    $('wallpaperBlur').value = wallpaperSettings.blur;
+    $('wallpaperBlurValue').textContent = wallpaperSettings.blur === 0 ? 'Без размытия' : wallpaperSettings.blur + ' px';
+    $('wallpaperContrast').value = wallpaperSettings.contrast;
+    $('wallpaperContrastValue').textContent = wallpaperSettings.contrast + '%';
+    if (wallpaperSettings.image === 'custom') $('wallpaperStatus').textContent = 'Используется ваше изображение. Оно сохранено в этом браузере.';
+  }
+  function selectWallpaper(image) {
+    wallpaperSettings.image = image;
+    applyWallpaper();
+    saveWallpaperSettings();
+    if (image !== 'custom') $('wallpaperStatus').textContent = 'Фон сохранён в настройках этого браузера.';
+  }
+  function uploadWallpaper(file) {
+    if (!file) return;
+    if (file.type !== 'image/jpeg' && file.type !== 'image/png' && file.type !== 'image/webp' && file.type !== 'image/gif') {
+      $('wallpaperStatus').textContent = 'Выбери изображение JPG, PNG, WebP или GIF.';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      $('wallpaperStatus').textContent = 'Файл слишком большой. Максимальный размер — 5 МБ.';
+      return;
+    }
+    var reader = new FileReader();
+    reader.onerror = function () { $('wallpaperStatus').textContent = 'Не удалось прочитать изображение.'; };
+    reader.onload = function () {
+      var image = new Image();
+      image.onerror = function () { $('wallpaperStatus').textContent = 'Не удалось открыть это изображение.'; };
+      image.onload = function () {
+        var scale = Math.min(1, 1600 / image.width, 1200 / image.height);
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        var dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+        if (dataUrl.length > 1800000) {
+          $('wallpaperStatus').textContent = 'Изображение не помещается в хранилище. Попробуй файл поменьше.';
+          return;
+        }
+        wallpaperSettings.custom = dataUrl;
+        selectWallpaper('custom');
+      };
+      image.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  /* ---------- Даты и утилиты ---------- */
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function toISO(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function todayISO() { return toISO(new Date()); }
+  function fmtDate(iso) {
+    var p = iso.split('-');
+    return parseInt(p[2], 10) + ' ' + MONTHS[parseInt(p[1], 10) - 1];
+  }
+  function fmtMoney(n) {
+    return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(n) + '\u00a0' + state.currency;
+  }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function $(id) { return document.getElementById(id); }
+  function showFormMessage(messageId, message, focusId) {
+    var notice = $(messageId);
+    notice.textContent = message;
+    notice.hidden = false;
+    if (focusId) $(focusId).focus();
+  }
+  function clearFormMessage(messageId) {
+    var notice = $(messageId);
+    notice.textContent = '';
+    notice.hidden = true;
+  }
+  function isValidDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    var date = new Date(value + 'T00:00:00');
+    return !isNaN(date.getTime()) && toISO(date) === value;
+  }
+
+  /* ---------- Навигация ---------- */
+  function setView(view) {
+    $('pageTitle').textContent = TITLES[view];
+    var navButtons = document.querySelectorAll('#nav button');
+    for (var i = 0; i < navButtons.length; i++) {
+      navButtons[i].classList.toggle('active', navButtons[i].dataset.view === view);
+    }
+    var blocks = document.querySelectorAll('[data-views]');
+    for (var j = 0; j < blocks.length; j++) {
+      blocks[j].hidden = blocks[j].dataset.views.split(' ').indexOf(view) === -1;
+    }
+    var panels = $('panels');
+    panels.hidden = view !== 'home' && view !== 'tasks' && view !== 'expenses';
+    panels.classList.toggle('single', view !== 'home');
+  }
+
+  /* ---------- Задачи ---------- */
+  function tasksForTab(tab) {
+    var t = todayISO();
+    var tomorrow = toISO(addDays(new Date(), 1));
+    var weekEnd = toISO(addDays(new Date(), 6));
+    var ym = t.slice(0, 7);
+    var y = t.slice(0, 4);
+    return state.tasks.filter(function (task) {
+      switch (tab) {
+        case 'today': return task.date === t;
+        case 'tomorrow': return task.date === tomorrow;
+        case 'week': return task.date >= t && task.date <= weekEnd;
+        case 'month': return task.date.slice(0, 7) === ym;
+        case 'year': return task.date.slice(0, 4) === y;
+      }
+      return false;
+    }).sort(function (a, b) {
+      if (a.done !== b.done) return a.done ? 1 : -1;
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
+    });
+  }
+
+  function renderTasks() {
+    var list = $('taskList');
+    list.textContent = '';
+    var tasks = tasksForTab(currentTab);
+    if (!tasks.length) {
+      var emptyTasks = el('div', 'empty');
+      if (!state.tasks.length) {
+        emptyTasks.appendChild(el('p', '', 'Задач пока нет. Добавьте первую, чтобы начать планировать дела.'));
+        var addFirstTask = el('button', 'btn ghost small', 'Добавить первую задачу');
+        addFirstTask.type = 'button';
+        addFirstTask.addEventListener('click', function () { $('addTaskBtn').click(); });
+        emptyTasks.appendChild(addFirstTask);
+      } else {
+        emptyTasks.textContent = 'На этот период задач нет. Выберите другую вкладку или добавьте задачу.';
+      }
+      list.appendChild(emptyTasks);
+      return;
+    }
+    tasks.forEach(function (task) {
+      var item = el('div', 'item' + (task.done ? ' done' : ''));
+      var row = el('div', 'item-row');
+      row.appendChild(el('div', 'item-title', task.name));
+      var actions = el('div', 'actions');
+      var doneBtn = el('button', 'btn ghost small', task.done ? 'Вернуть' : 'Выполнено');
+      doneBtn.title = task.done ? 'Вернуть в работу' : 'Отметить как выполненное';
+      doneBtn.addEventListener('click', function () { toggleTask(task.id); });
+      var delBtn = el('button', 'btn danger small', 'Удалить');
+      delBtn.addEventListener('click', function () { deleteTask(task.id); });
+      actions.appendChild(doneBtn);
+      actions.appendChild(delBtn);
+      row.appendChild(actions);
+      item.appendChild(row);
+
+      var meta = el('div', 'meta');
+      meta.appendChild(el('span', '', fmtDate(task.date)));
+      if (task.dueAt) {
+        var taskTime = new Date(task.dueAt);
+        if (!isNaN(taskTime.getTime())) meta.appendChild(el('span', '', 'в ' + taskTime.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })));
+      }
+      meta.appendChild(el('span', 'badge p-' + task.priority, PRIORITY[task.priority]));
+      meta.appendChild(el('span', 'badge ' + (task.done ? 's-done' : 's-work'), task.done ? 'Готово' : 'В работе'));
+      item.appendChild(meta);
+      list.appendChild(item);
+    });
+  }
+
+  function toggleTask(id) {
+    state.tasks.forEach(function (t) { if (t.id === id) t.done = !t.done; });
+    if (cloudReady && supabase) {
+      var updated = state.tasks.find(function (t) { return t.id === id; });
+      if (updated) supabase.from('tasks').update({ done: updated.done }).eq('id', id).then(function (result) { if (result.error) cloudError(result.error); });
+    }
+    save(); renderAll();
+  }
+  function deleteTask(id) {
+    state.tasks = state.tasks.filter(function (t) { return t.id !== id; });
+    if (cloudReady && supabase) supabase.from('tasks').delete().eq('id', id).then(function (result) { if (result.error) cloudError(result.error); });
+    save(); renderAll();
+  }
+
+  /* ---------- Расходы ---------- */
+  function renderExpenses() {
+    var list = $('expenseList');
+    list.textContent = '';
+    var items = state.expenses.slice().sort(function (a, b) {
+      return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
+    });
+    if (!items.length) {
+      var emptyExpenses = el('div', 'empty');
+      emptyExpenses.appendChild(el('p', '', 'Пока расходов нет. Запишите первый, чтобы следить за тратами.'));
+      var addFirstExpense = el('button', 'btn ghost small', 'Добавить первый расход');
+      addFirstExpense.type = 'button';
+      addFirstExpense.addEventListener('click', function () { $('addExpenseBtn').click(); });
+      emptyExpenses.appendChild(addFirstExpense);
+      list.appendChild(emptyExpenses);
+      return;
+    }
+    items.forEach(function (ex) {
+      var cat = CATEGORY[ex.category] || CATEGORY.other;
+      var item = el('div', 'item');
+      var row = el('div', 'item-row');
+      var catEl = el('div', 'cat');
+      catEl.appendChild(el('span', 'dot ' + cat.cls));
+      catEl.appendChild(el('span', '', cat.name));
+      row.appendChild(catEl);
+      row.appendChild(el('div', 'amount', fmtMoney(ex.amount)));
+      item.appendChild(row);
+
+      var row2 = el('div', 'item-row');
+      var meta = el('div', 'meta');
+      meta.appendChild(el('span', '', fmtDate(ex.date)));
+      if (ex.comment) meta.appendChild(el('span', '', '· ' + ex.comment));
+      row2.appendChild(meta);
+      var delBtn = el('button', 'btn danger small', 'Удалить');
+      delBtn.addEventListener('click', function () { deleteExpense(ex.id); });
+      row2.appendChild(delBtn);
+      item.appendChild(row2);
+      list.appendChild(item);
+    });
+  }
+  function deleteExpense(id) {
+    state.expenses = state.expenses.filter(function (e) { return e.id !== id; });
+    if (cloudReady && supabase) supabase.from('expenses').delete().eq('id', id).then(function (result) { if (result.error) cloudError(result.error); });
+    save(); renderAll();
+  }
+
+  /* ---------- Сводка ---------- */
+  function monthExpenses() {
+    var ym = todayISO().slice(0, 7);
+    return state.expenses.filter(function (e) { return e.date.slice(0, 7) === ym; });
+  }
+  function sumOf(list) {
+    return list.reduce(function (s, e) { return s + e.amount; }, 0);
+  }
+
+  function renderSummary() {
+    var month = monthExpenses();
+    $('sumExpenses').textContent = fmtMoney(sumOf(month));
+    $('sumExpensesHint').textContent = 'Операций: ' + month.length;
+
+    var all = state.tasks.length;
+    var done = state.tasks.filter(function (t) { return t.done; }).length;
+    var percent = all ? Math.round(done / all * 100) : 0;
+    $('sumPercent').textContent = percent + '%';
+    $('sumProgress').style.width = percent + '%';
+    $('sumTasksHint').textContent = 'Готово ' + done + ' из ' + all;
+
+    drawChart();
+  }
+
+  function drawChart() {
+    var svg = $('chart');
+    svg.textContent = '';
+    var now = new Date();
+    var daysCount = now.getDate();
+    var ym = todayISO().slice(0, 7);
+    var sums = [];
+    for (var i = 0; i < daysCount; i++) sums.push(0);
+    state.expenses.forEach(function (e) {
+      if (e.date.slice(0, 7) === ym) {
+        var day = parseInt(e.date.slice(8, 10), 10);
+        if (day >= 1 && day <= daysCount) sums[day - 1] += e.amount;
+      }
+    });
+    $('axisStart').textContent = '1 ' + MONTHS[now.getMonth()];
+    $('axisEnd').textContent = daysCount + ' ' + MONTHS[now.getMonth()];
+
+    var W = 300, H = 90, padTop = 8, padBottom = 6;
+    var max = Math.max.apply(null, sums.concat([1]));
+    var NS = 'http://www.w3.org/2000/svg';
+
+    [0.25, 0.5, 0.75].forEach(function (f) {
+      var g = document.createElementNS(NS, 'line');
+      var y = padTop + (H - padTop - padBottom) * f;
+      g.setAttribute('x1', 0); g.setAttribute('x2', W);
+      g.setAttribute('y1', y); g.setAttribute('y2', y);
+      g.setAttribute('stroke', '#e5eaf3');
+      g.setAttribute('stroke-width', '1');
+      g.setAttribute('vector-effect', 'non-scaling-stroke');
+      svg.appendChild(g);
+    });
+
+    var pts = sums.map(function (v, idx) {
+      var x = daysCount === 1 ? W / 2 : idx / (daysCount - 1) * W;
+      var y = H - padBottom - v / max * (H - padTop - padBottom);
+      return [x, y];
+    });
+    if (pts.length === 1) pts = [[0, pts[0][1]], [W, pts[0][1]]];
+
+    var line = pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ');
+    var area = document.createElementNS(NS, 'polygon');
+    area.setAttribute('points', '0,' + H + ' ' + line + ' ' + W + ',' + H);
+    area.setAttribute('fill', '#e4edfb');
+    svg.appendChild(area);
+
+    var poly = document.createElementNS(NS, 'polyline');
+    poly.setAttribute('points', line);
+    poly.setAttribute('fill', 'none');
+    poly.setAttribute('stroke', '#4f7cc4');
+    poly.setAttribute('stroke-width', '2.5');
+    poly.setAttribute('stroke-linejoin', 'round');
+    poly.setAttribute('stroke-linecap', 'round');
+    poly.setAttribute('vector-effect', 'non-scaling-stroke');
+    svg.appendChild(poly);
+  }
+
+  /* ---------- Статистика ---------- */
+  function renderStats() {
+    var cat = $('catStats');
+    cat.textContent = '';
+    var month = monthExpenses();
+    var total = sumOf(month);
+    Object.keys(CATEGORY).forEach(function (key) {
+      var sum = sumOf(month.filter(function (e) { return e.category === key; }));
+      var pct = total ? sum / total * 100 : 0;
+      var row = el('div', 'bar-row');
+      var name = el('div', 'cat');
+      name.appendChild(el('span', 'dot ' + CATEGORY[key].cls));
+      name.appendChild(el('span', '', CATEGORY[key].name));
+      row.appendChild(name);
+      var bar = el('div', 'bar');
+      var fill = document.createElement('i');
+      fill.style.width = pct + '%';
+      fill.style.background = CATEGORY[key].color;
+      bar.appendChild(fill);
+      row.appendChild(bar);
+      row.appendChild(el('div', 'amount', fmtMoney(sum)));
+      cat.appendChild(row);
+    });
+    if (!month.length) cat.appendChild(el('div', 'empty', 'В этом месяце расходов пока нет'));
+
+    var ts = $('taskStats');
+    ts.textContent = '';
+    var tasks = state.tasks;
+    var done = tasks.filter(function (t) { return t.done; }).length;
+    var rows = [
+      ['Всего задач', tasks.length],
+      ['В работе', tasks.length - done],
+      ['Готово', done]
+    ];
+    Object.keys(PRIORITY).forEach(function (p) {
+      rows.push(['Приоритет: ' + PRIORITY[p].toLowerCase(), tasks.filter(function (t) { return t.priority === p; }).length]);
+    });
+    rows.forEach(function (r) {
+      var row = el('div', 'num-row');
+      row.appendChild(el('span', '', r[0]));
+      row.appendChild(el('strong', '', String(r[1])));
+      ts.appendChild(row);
+    });
+  }
+
+  function renderAll() {
+    renderSummary();
+    renderTasks();
+    renderExpenses();
+    renderStats();
+  }
+
+  /* ---------- События ---------- */
+  $('nav').addEventListener('click', function (e) {
+    var btn = e.target.closest('button');
+    if (btn) setView(btn.dataset.view);
+  });
+  $('logoBtn').addEventListener('click', function () { setView('home'); });
+
+  $('taskTabs').addEventListener('click', function (e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    currentTab = btn.dataset.tab;
+    var buttons = document.querySelectorAll('#taskTabs button');
+    for (var i = 0; i < buttons.length; i++) buttons[i].classList.toggle('active', buttons[i] === btn);
+    renderTasks();
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('dialog'), function (dlg) {
+    dlg.querySelector('[data-close]').addEventListener('click', function () { dlg.close(); });
+  });
+
+  $('addTaskBtn').addEventListener('click', function () {
+    $('taskForm').reset();
+    clearFormMessage('taskFormMessage');
+    $('taskDate').value = todayISO();
+    $('taskDialog').showModal();
+    $('taskName').focus();
+  });
+  $('taskName').addEventListener('input', function () { clearFormMessage('taskFormMessage'); });
+  $('taskDate').addEventListener('input', function () { clearFormMessage('taskFormMessage'); });
+  $('taskForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('taskName').value.trim();
+    var taskDate = $('taskDate').value;
+    if (!name) {
+      showFormMessage('taskFormMessage', 'Пожалуйста, напишите название задачи.', 'taskName');
+      return;
+    }
+    if (name.length > 120) {
+      showFormMessage('taskFormMessage', 'Название задачи должно быть не длиннее 120 символов.', 'taskName');
+      return;
+    }
+    if (!isValidDate(taskDate)) {
+      showFormMessage('taskFormMessage', 'Пожалуйста, выберите корректную дату задачи.', 'taskDate');
+      return;
+    }
+    clearFormMessage('taskFormMessage');
+    state.tasks.push({
+      id: uid(),
+      name: name,
+      date: taskDate,
+      dueAt: null,
+      reminderSent: false,
+      priority: $('taskPriority').value,
+      done: false,
+      demo: false
+    });
+    save();
+    $('taskDialog').close();
+    renderAll();
+  });
+
+  $('addExpenseBtn').addEventListener('click', function () {
+    $('expenseForm').reset();
+    clearFormMessage('expenseFormMessage');
+    $('expDate').value = todayISO();
+    $('expenseDialog').showModal();
+    $('expAmount').focus();
+  });
+  $('expAmount').addEventListener('input', function () { clearFormMessage('expenseFormMessage'); });
+  $('expDate').addEventListener('input', function () { clearFormMessage('expenseFormMessage'); });
+  $('expenseForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var amountValue = $('expAmount').value.trim();
+    var expenseDate = $('expDate').value;
+    if (amountValue.length > 16) {
+      showFormMessage('expenseFormMessage', 'Сумма слишком длинная. Введите число до 16 символов.', 'expAmount');
+      return;
+    }
+    if (!/^\d+(?:[.,]\d{1,2})?$/.test(amountValue)) {
+      showFormMessage('expenseFormMessage', 'Введите сумму цифрами, например 250 или 250,50.', 'expAmount');
+      return;
+    }
+    var amount = Number(amountValue.replace(',', '.'));
+    if (!isFinite(amount) || amount <= 0) {
+      showFormMessage('expenseFormMessage', 'Сумма должна быть больше нуля.', 'expAmount');
+      return;
+    }
+    if (!isValidDate(expenseDate)) {
+      showFormMessage('expenseFormMessage', 'Пожалуйста, выберите корректную дату расхода.', 'expDate');
+      return;
+    }
+    clearFormMessage('expenseFormMessage');
+    state.expenses.push({
+      id: uid(),
+      category: $('expCategory').value,
+      amount: amount,
+      date: expenseDate,
+      comment: $('expComment').value.trim(),
+      demo: false
+    });
+    save();
+    $('expenseDialog').close();
+    renderAll();
+  });
+
+  $('currencySelect').addEventListener('change', function () {
+    state.currency = this.value;
+    save(); renderAll();
+  });
+  $('wallpaperOptions').addEventListener('click', function (e) {
+    var choice = e.target.closest('[data-wallpaper]');
+    if (choice) selectWallpaper(choice.dataset.wallpaper);
+  });
+  $('wallpaperFile').addEventListener('change', function () {
+    uploadWallpaper(this.files && this.files[0]);
+    this.value = '';
+  });
+  $('wallpaperBlur').addEventListener('input', function () {
+    wallpaperSettings.blur = Number(this.value);
+    applyWallpaper(); saveWallpaperSettings();
+  });
+  $('wallpaperContrast').addEventListener('input', function () {
+    wallpaperSettings.contrast = Number(this.value);
+    applyWallpaper(); saveWallpaperSettings();
+  });
+  $('clearBtn').addEventListener('click', function () {
+    if (confirm('Удалить все задачи и расходы? Это действие нельзя отменить.')) {
+      state.tasks = [];
+      state.expenses = [];
+      if (cloudReady && supabase) {
+        supabase.auth.getUser().then(function (result) {
+          if (!result.data.user) return;
+          return Promise.all([
+            supabase.from('tasks').delete().eq('user_id', result.data.user.id),
+            supabase.from('expenses').delete().eq('user_id', result.data.user.id)
+          ]).then(function (results) {
+            var failed = results.find(function (item) { return item.error; });
+            if (failed) cloudError(failed.error);
+          });
+        }).catch(cloudError);
+      }
+      save(); renderAll();
+    }
+  });
+
+  /* ---------- Старт ---------- */
+  var today = new Date();
+  $('todayLabel').textContent = today.getDate() + ' ' + MONTHS[today.getMonth()] + ' ' + today.getFullYear();
+  $('currencySelect').value = state.currency;
+  applyWallpaper();
+  setupCloudAuth();
+  setView('home');
+  renderAll();
+})();
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./service-worker.js').catch(function (error) {
+        console.error('Не удалось включить офлайн-режим:', error);
+      });
+    });
+  }
+</script>
+</body>
+</html>
